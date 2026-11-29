@@ -61,17 +61,40 @@ export class GameScene implements Scene {
     grid: SpatialGrid<{ e: Entity }>,
   ) {
     for (const { e, position } of nonfleeingWusels) {
-      for (let y = -1; y <= 1; ++y) {
-        for (let x = -1; x <= 1; ++x) {
-          const neighbors = grid.get(position.x + x, position.y + y);
-          for (const n of neighbors) {
-            if (distance(position, n.position) <= REPULSION_RADIUS) {
-              // repulse
-            }
-          }
+      for (const neighbor of this.getNeighbors(grid, position)) {
+        if (neighbor.e === e) {
+          continue;
+        }
+        if (distance(position, neighbor.position) <= REPULSION_RADIUS) {
+          const repulsionVector = new Position(
+            position.x - neighbor.position.x,
+            position.y - neighbor.position.y,
+          );
+          const normalizedRepulsionVector = normalize(repulsionVector);
+          position.x += normalizedRepulsionVector.x * REPULSION_FORCE * dt;
+          position.y += normalizedRepulsionVector.y * REPULSION_FORCE * dt;
         }
       }
     }
+  }
+
+  private getNeighbors(
+    grid: SpatialGrid<{ e: Entity }>,
+    position: Position,
+  ): Array<{ e: Entity; position: Position }> {
+    const neighbors: Array<{ e: Entity; position: Position }> = [];
+
+    for (let y = -1; y <= 1; ++y) {
+      for (let x = -1; x <= 1; ++x) {
+        const ns = grid.get(
+          Math.floor(position.x / REPULSION_RADIUS) + x,
+          Math.floor(position.y / REPULSION_RADIUS) + y,
+        );
+        neighbors.push(...ns);
+      }
+    }
+
+    return neighbors;
   }
 
   private movePredator(dt: number): void {
@@ -104,8 +127,8 @@ export class GameScene implements Scene {
         nonfleeingWusels.push({ e, position });
       }
 
-      position.x = clamp(position.x, 0, this.width);
-      position.y = clamp(position.y, 0, this.height);
+      position.x = clamp(position.x, 0, this.width - 1);
+      position.y = clamp(position.y, 0, this.height - 1);
     });
 
     return { nonfleeingWusels };
