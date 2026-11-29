@@ -1,9 +1,12 @@
 import { Sprite, World, type Entity, type Scene } from "@waldrumpus/orb";
 import { Goal, Position, Predator, Prey } from "./components";
+import { SpatialGrid } from "./SpatialGrid";
 
-const MAX_SENSOR_DISTANCE = 20;
+const SENSING_RADIUS = 20;
 const PREY_SPEED = 40;
 const PREDATOR_SPEED = 20;
+const REPULSION_RADIUS = 12;
+const REPULSION_FORCE = 8;
 
 export class GameScene implements Scene {
   private elapsed = 0;
@@ -39,7 +42,36 @@ export class GameScene implements Scene {
     this.elapsed += dt;
     this.movePredator(dt);
     const predatorPosition = this.getPredatorPosition();
-    this.moveWuselsAwayFromPredator(dt, predatorPosition);
+    const { nonfleeingWusels } = this.moveWuselsAwayFromPredator(
+      dt,
+      predatorPosition,
+    );
+    const grid = new SpatialGrid(
+      this.width,
+      this.height,
+      REPULSION_RADIUS,
+      nonfleeingWusels,
+    );
+    this.wuselsRepulse(dt, nonfleeingWusels, grid);
+  }
+
+  private wuselsRepulse(
+    dt: number,
+    nonfleeingWusels: { e: Entity; position: Position }[],
+    grid: SpatialGrid<{ e: Entity }>,
+  ) {
+    for (const { e, position } of nonfleeingWusels) {
+      for (let y = -1; y <= 1; ++y) {
+        for (let x = -1; x <= 1; ++x) {
+          const neighbors = grid.get(position.x + x, position.y + y);
+          for (const n of neighbors) {
+            if (distance(position, n.position) <= REPULSION_RADIUS) {
+              // repulse
+            }
+          }
+        }
+      }
+    }
   }
 
   private movePredator(dt: number): void {
@@ -55,10 +87,12 @@ export class GameScene implements Scene {
   private moveWuselsAwayFromPredator(
     dt: number,
     predatorPosition: Position,
-  ): void {
-    this.world.each([Position, Prey], (_, position) => {
+  ): { nonfleeingWusels: Array<{ e: Entity; position: Position }> } {
+    const nonfleeingWusels: Array<{ e: Entity; position: Position }> = [];
+
+    this.world.each([Position, Prey], (e, position) => {
       const d = distance(position, predatorPosition!);
-      if (d <= MAX_SENSOR_DISTANCE) {
+      if (d <= SENSING_RADIUS) {
         const flightVector = new Position(
           position.x - predatorPosition!.x,
           position.y - predatorPosition!.y,
@@ -66,8 +100,15 @@ export class GameScene implements Scene {
         const scaledFlightVector = normalize(flightVector);
         position.x += scaledFlightVector.x * PREY_SPEED * dt;
         position.y += scaledFlightVector.y * PREY_SPEED * dt;
+      } else {
+        nonfleeingWusels.push({ e, position });
       }
+
+      position.x = clamp(position.x, 0, this.width);
+      position.y = clamp(position.y, 0, this.height);
     });
+
+    return { nonfleeingWusels };
   }
 
   private getPredatorPosition(): Position {
@@ -115,4 +156,8 @@ function normalize(p: Position): Position {
     return p;
   }
   return new Position(p.x / length, p.y / length);
+}
+
+function clamp(x: number, min: number, max: number): number {
+  return x < min ? min : x > max ? max : x;
 }
